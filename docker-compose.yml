@@ -1,0 +1,54 @@
+version: '3.8'
+services:
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+
+  ingestion:
+    build: ./ingestion
+    environment:
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+      - BUCKET_RAW=raw-data
+      - LOCAL_DATA_PATH=/data/flight_delays.csv
+    volumes:
+      - ./data:/data:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      - minio
+
+  processor:
+    build: ./processor
+    environment:
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+      - BUCKET_RAW=raw-data
+      - BUCKET_PROCESSED=processed-data
+    ports:
+      - "8001:8001"
+    depends_on:
+      - minio
+
+  scheduler:
+    build: ./scheduler
+    environment:
+      - INGESTION_HOST=ingestion
+      - PROCESSOR_HOST=processor
+      - SCHEDULE_INTERVAL_SECONDS=7776000
+    depends_on:
+      - ingestion
+      - processor
+
+volumes:
+  minio_data:
